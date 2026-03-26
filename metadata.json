@@ -1,0 +1,7 @@
+{
+  "name": "DRACO RAC - Premium Luxury Rentals",
+  "description": "A high-end vehicle rental platform offering exotic supercars, luxury sedans, and premium chauffeur services with a seamless booking engine.",
+  "requestFramePermissions": [
+    "geolocation"
+  ]
+}

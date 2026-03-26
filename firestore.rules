@@ -1,0 +1,94 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: userId (Auth UID)
+    // Fields:
+    //   - uid: string (required)
+    //   - email: string (required)
+    //   - displayName: string
+    //   - role: string (client/admin)
+    //   - kycStatus: string (pending/verified/rejected)
+    //   - membershipTier: string
+    //   - createdAt: timestamp
+    //
+    // Collection: vehicles
+    // Fields:
+    //   - make: string
+    //   - model: string
+    //   - category: string
+    //   - pricePerDay: number
+    //   - availability: bool
+    //   - features: list
+    //   - imageUrl: string
+    //
+    // Collection: bookings
+    // Fields:
+    //   - userId: string
+    //   - vehicleId: string
+    //   - startDate: timestamp
+    //   - endDate: timestamp
+    //   - totalPrice: number
+    //   - status: string
+    //
+    // ===============================================================
+
+    // Helper Functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isAuthenticated() && 
+        (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin' ||
+         (request.auth.token.email == "habiburrehman247@gmail.com" && request.auth.token.email_verified == true));
+    }
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['uid', 'email', 'role']) &&
+             data.uid is string &&
+             data.email is string &&
+             data.role in ['client', 'admin'];
+    }
+
+    function isValidBooking(data) {
+      return data.keys().hasAll(['userId', 'vehicleId', 'startDate', 'endDate', 'totalPrice', 'status']) &&
+             data.userId == request.auth.uid &&
+             data.totalPrice is number &&
+             data.totalPrice > 0;
+    }
+
+    // Rules
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    (isOwner(userId) && request.resource.data.role == 'client' || isAdmin());
+      allow update: if isAuthenticated() && isValidUser(request.resource.data) && 
+                    ((isOwner(userId) && request.resource.data.role == resource.data.role) || isAdmin());
+    }
+
+    match /vehicles/{vehicleId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() && isValidBooking(request.resource.data);
+      allow update: if isAuthenticated() && (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    match /services/{serviceId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}
